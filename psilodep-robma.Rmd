@@ -8,8 +8,8 @@ output:
 ---
 
 This document provides a complete reproducibility guide for the Robust Bayesian
-Meta-Analysis (RoBMA) re-analysis of Singleton et al. (2026), submitted as a
-Matters Arising to *Nature Mental Health*.
+Meta-Analysis (RoBMA) re-analysis of Singleton et al. (2026) (*Journal of
+Psychopharmacology*, R1 revision).
 
 **Target paper:** Singleton, S. P. et al. A living systematic review,
 meta-analysis and open-data resource of randomized controlled trials of
@@ -42,16 +42,13 @@ on their primary model and funnel plot inspection (both non-significant; see
 the live-recomputed Egger's test below for exact statistics — this document
 never hardcodes numbers from the published paper).
 
-Full source code is maintained at: [github.com/metapsy-project/data-depression-psiloctr](https://github.com/metapsy-project/data-depression-psiloctr)
+Upstream open-data repository: [github.com/metapsy-project/data-depression-psiloctr](https://github.com/metapsy-project/data-depression-psiloctr)
 
 ---
 
 ## Computational note
 
-RoBMA fits 12 MCMC models per call. Running all 17 analyses from scratch takes
-approximately 45–90 minutes depending on hardware. Set `run_fresh <- TRUE` in
-the setup chunk to recompute; leave as `FALSE` to load pre-computed results from
-`psilodep-robma-results.RData`.
+RoBMA (v5.0.0) fits an ensemble of 36 models per call (2 effect × 2 heterogeneity × 9 publication-bias specifications). Running all 17 analyses from scratch uses `adapt = 2000`, `burnin = 6000`, `sample = 20000`, `chains = 4` (with `adapt = 3000`, `burnin = 8000`, `sample = 30000`, `chains = 4` for the multilevel extension), `seed = 4821`. Set `run_fresh <- TRUE` in the setup chunk to recompute; leave as `FALSE` to load pre-computed results from `psilodep-robma-results.RData`.
 
 ```{r setup, include=FALSE}
 run_fresh <- FALSE   # set TRUE to recompute all RoBMA models from scratch
@@ -71,16 +68,13 @@ plot inspection, finding no significant asymmetry on their primary model
 However, Egger's test has limited power at this sample size and provides no
 bias-corrected effect estimate.
 
-RoBMA addresses both gaps by fitting an ensemble of 12 models that jointly vary
-across three dimensions:
+RoBMA addresses both gaps by fitting a default ensemble of **36 models** (`2 × 2 × 9`) that jointly vary across three dimensions:
 
-1. **Effect** — H₀: μ = 0 vs H₁: μ > 0 (Cauchy prior, scale = 0.707)
-2. **Heterogeneity** — fixed (τ = 0) vs random (InvGamma(1, 0.15))
-3. **Publication bias** — no bias vs four Vevea-Hedges step weight function
-   models (one-sided at 0.05; one-sided at 0.05/0.10; two-sided at 0.05;
-   two-sided at 0.05/0.10) plus PET-PEESE
+1. **Effect** — H₀: μ = 0 vs H₁: two-sided Normal(0, 0.707) for SMD (Normal(0, 1) on the log-RR scale for dichotomous outcomes)
+2. **Heterogeneity** — fixed (τ = 0) vs random: half-Normal(0, 0.354) for SMD (half-Normal(0, 0.5) for log-RR)
+3. **Publication bias** — no bias (prior probability 0.50) vs eight bias models (combined prior probability 0.50): six Vevea–Hedges step-weight function models with cumulative Dirichlet priors (two-sided at 0.05 and 0.05/0.10; one-sided at 0.05, 0.025/0.05, 0.05/0.50, and 0.025/0.05/0.50; prior weight 1/24 each, summing to 0.25) plus directional PET (half-Cauchy(0, 1), weight 0.125) and PEESE (half-Cauchy(0, 5), weight 0.125)
 
-Model averaging over these 12 models delivers:
+Model averaging over these 36 models delivers:
 
 - **BF_effect** — Bayes Factor for effect existing vs not
 - **BF_het** — Bayes Factor for between-study heterogeneity
@@ -91,22 +85,18 @@ Model averaging over these 12 models delivers:
 ### Sign convention
 
 `metapsyTools` outputs negative Hedges' g (negative = psilocybin reduces
-depression scores relative to control). RoBMA's default PSMA preset uses a
-one-sided prior assuming a positive treatment effect. All effect sizes are
-**negated** prior to input (positive g = psilocybin beneficial) and results
-are reported in this positive convention throughout.
-
-**Justification for directional prior:** All included trials compared psilocybin
-against placebo or inactive control; prior research and mechanism provide a clear
-directional expectation that psilocybin reduces depression. A one-sided prior is
-therefore appropriate. If the true population effect were negative (psilocybin
-worse than control), the PSMA prior would be misspecified — this is an assumption
-worth noting, not a decision requiring defence.
+depression scores relative to control). Although RoBMA's default effect-size
+prior for μ is two-sided, its publication-bias components include four
+one-sided step-weight functions and directional half-Cauchy priors on $[0, \infty)$
+for PET and PEESE, which model positive selection and small-study inflation in
+the positive direction. All continuous effect sizes are therefore **negated**
+prior to input (positive g = psilocybin beneficial) and reported in this
+positive convention throughout.
 
 ### Model-averaging vs model selection
 
 RoBMA does **not** select a single best model. It averages posterior estimates
-across all 12 models, weighted by each model's posterior probability. The reported
+across all 36 models, weighted by each model's posterior probability. The reported
 μ and τ are therefore model-averaged quantities: they integrate uncertainty about
 whether publication bias exists, whether effects are heterogeneous, and what the
 effect size is — simultaneously. This is distinct from choosing the "winning" model
@@ -117,15 +107,11 @@ and reporting its estimates, which would understate total uncertainty.
 ## Load Required Packages
 
 ```{r packages}
-library(RoBMA)          # v4.0.0 — Robust Bayesian Meta-Analysis
+library(RoBMA)          # v5.0.0 — Robust Bayesian Meta-Analysis (JAGS 5)
 library(metapsyData)    # open dataset access
 library(metapsyTools)   # data filtering utilities
-library(bayesmeta)      # for comparison with Singleton et al.'s Bayesian analysis
 library(dmetar)         # Egger's test (for comparison)
-library(tidyverse)
-library(ggplot2)
-library(patchwork)
-library(ggplotify)
+library(tidyverse)      # includes ggplot2, dplyr, purrr, stringr
 ```
 
 ---
@@ -336,7 +322,9 @@ purrr::map_int(datasets, \(df) n_distinct(df$study))
 # Bayes Factor interpretation label (Jeffreys 1961; Kass & Raftery 1995) —
 # computed from the value, never asserted as static prose.
 bf_label <- function(bf) {
-  if (bf < 1)       "favours the null"
+  if (bf < 1/10)    "strong evidence against"
+  else if (bf < 1/3) "moderate evidence against"
+  else if (bf < 1)  "weak evidence against"
   else if (bf < 3)  "anecdotal"
   else if (bf < 10) "moderate"
   else if (bf < 30) "strong"
@@ -344,7 +332,8 @@ bf_label <- function(bf) {
 }
 
 # Prepare a data_* frame for RoBMA input.
-# Negates .g so positive = psilocybin beneficial (required for PSMA prior).
+# Negates .g so positive = psilocybin beneficial (aligning with RoBMA's
+# directional one-sided weight-function and PET/PEESE bias priors).
 prep_robma <- function(df) {
   df |>
     select(study, .g, .g_se) |>
@@ -352,21 +341,37 @@ prep_robma <- function(df) {
     mutate(g_pos = -.g, g_se = .g_se)
 }
 
-# Fit RoBMA with default PSMA preset and study-level effect sizes.
-# chains = 3 is RoBMA's package default (verified via args(RoBMA) and against
-# the fitted object's fit_control$chains); set explicitly here so the MCMC
-# setting reported in the manuscript is pinned in code, not an implicit default.
-run_robma <- function(df, seed = 4821, sample = 10000, burnin = 4000, chains = 3) {
+# Fit RoBMA with default 36-model PSMA ensemble and study-level effect sizes.
+# Explicit MCMC controls (increased adapt/burnin/sample/chains) ensure smooth
+# chain mixing across the product space.
+run_robma <- function(df, seed = 4821, adapt = 2000, burnin = 6000,
+                      sample = 20000, chains = 4) {
   RoBMA(
-    yi      = df$g_pos,
-    sei     = df$g_se,
-    slab    = df$study,
-    measure = "SMD",
-    seed    = seed,
-    sample  = sample,
-    burnin  = burnin,
-    chains  = chains,
-    silent  = TRUE
+    yi       = df$g_pos,
+    sei      = df$g_se,
+    slab     = df$study,
+    measure  = "SMD",
+    seed     = seed,
+    adapt    = adapt,
+    burnin   = burnin,
+    sample   = sample,
+    chains   = chains,
+    parallel = FALSE,
+    silent   = TRUE
+  )
+}
+
+# Extract posterior inclusion probabilities for bias-model sub-families
+# (no bias, 6 step-weight functions combined, PET, PEESE) from bias_indicator.
+extract_bias_weights <- function(fit) {
+  m <- do.call(rbind, fit$fit$mcmc)
+  ind <- m[, "bias_indicator"]
+  c(
+    none     = mean(ind == 1),
+    wf_total = mean(ind %in% 2:7),
+    PET      = mean(ind == 8),
+    PEESE    = mean(ind == 9),
+    pet_peese = mean(ind %in% 8:9)
   )
 }
 
@@ -617,68 +622,57 @@ if (run_fresh) {
   robma_sensitivity <- purrr::map(sensitivity_datasets, \(df) run_robma(prep_robma(df)))
 
   # ── Dichotomous outcomes ─────────────────────────────────────────────────
-  # Run frequentist models first to extract log-RR and SE
-  response_results <- runMetaAnalysis(data_response,
-    which.run = "overall", es.measure = "RR", es.type = "raw",
-    method.tau = "PM", method.tau.ci = "Q-Profile", hakn = TRUE,
-    study.var = "study", arm.var.1 = "condition_arm1", arm.var.2 = "condition_arm2",
-    measure.var = "instrument", w1.var = "n_arm1", w2.var = "n_arm2",
-    time.var = "time_weeks", round.digits = 2)
-
-  remission_results <- runMetaAnalysis(data_remission,
-    which.run = "overall", es.measure = "RR", es.type = "raw",
-    method.tau = "PM", method.tau.ci = "Q-Profile", hakn = TRUE,
-    study.var = "study", arm.var.1 = "condition_arm1", arm.var.2 = "condition_arm2",
-    measure.var = "instrument", w1.var = "n_arm1", w2.var = "n_arm2",
-    time.var = "time_weeks", round.digits = 2)
-
+  # Reuse live frequentist fits from freq-replication to extract log-RR and SE
   resp_df <- data.frame(
-    study = response_results$model.overall$studlab,
-    logRR = response_results$model.overall$TE,
-    seRR  = response_results$model.overall$seTE)
+    study = freq_response$model.overall$studlab,
+    logRR = freq_response$model.overall$TE,
+    seRR  = freq_response$model.overall$seTE)
 
   remiss_df <- data.frame(
-    study = remission_results$model.overall$studlab,
-    logRR = remission_results$model.overall$TE,
-    seRR  = remission_results$model.overall$seTE)
+    study = freq_remission$model.overall$studlab,
+    logRR = freq_remission$model.overall$TE,
+    seRR  = freq_remission$model.overall$seTE)
 
   robma_response <- RoBMA(yi = resp_df$logRR,   sei = resp_df$seRR,
                           slab = resp_df$study,   measure = "RR",
-                          seed = 4821, sample = 10000, burnin = 4000, silent = TRUE)
+                          seed = 4821, adapt = 2000, burnin = 6000,
+                          sample = 20000, chains = 4, parallel = FALSE, silent = TRUE)
 
   robma_remission <- RoBMA(yi = remiss_df$logRR, sei = remiss_df$seRR,
                            slab = remiss_df$study, measure = "RR",
-                           seed = 4821, sample = 10000, burnin = 4000, silent = TRUE)
+                           seed = 4821, adapt = 2000, burnin = 6000,
+                           sample = 20000, chains = 4, parallel = FALSE, silent = TRUE)
 
-  # ── Prior sensitivity ────────────────────────────────────────────────────
+  # ── Prior sensitivity (two-sided, matching default RoBMA & bayesmeta) ────
+  prim_in <- prep_robma(data_main)
   robma_priors <- list(
-    cauchy_05 = RoBMA(yi = prep_robma(data_main)$g_pos,
-                      sei = prep_robma(data_main)$g_se,
-                      slab = prep_robma(data_main)$study, measure = "SMD",
+    cauchy_05 = RoBMA(yi = prim_in$g_pos, sei = prim_in$g_se,
+                      slab = prim_in$study, measure = "SMD",
                       prior_effect = prior(distribution = "Cauchy",
                                            parameters   = list(location = 0, scale = 0.5),
-                                           truncation   = list(0, Inf)),
-                      seed = 4821, sample = 10000, burnin = 4000, silent = TRUE),
+                                           truncation   = list(-Inf, Inf)),
+                      seed = 4821, adapt = 2000, burnin = 6000,
+                      sample = 20000, chains = 4, parallel = FALSE, silent = TRUE),
 
-    cauchy_10 = RoBMA(yi = prep_robma(data_main)$g_pos,
-                      sei = prep_robma(data_main)$g_se,
-                      slab = prep_robma(data_main)$study, measure = "SMD",
+    cauchy_10 = RoBMA(yi = prim_in$g_pos, sei = prim_in$g_se,
+                      slab = prim_in$study, measure = "SMD",
                       prior_effect = prior(distribution = "Cauchy",
                                            parameters   = list(location = 0, scale = 1.0),
-                                           truncation   = list(0, Inf)),
-                      seed = 4821, sample = 10000, burnin = 4000, silent = TRUE),
+                                           truncation   = list(-Inf, Inf)),
+                      seed = 4821, adapt = 2000, burnin = 6000,
+                      sample = 20000, chains = 4, parallel = FALSE, silent = TRUE),
 
-    normal_01 = RoBMA(yi = prep_robma(data_main)$g_pos,
-                      sei = prep_robma(data_main)$g_se,
-                      slab = prep_robma(data_main)$study, measure = "SMD",
+    normal_01 = RoBMA(yi = prim_in$g_pos, sei = prim_in$g_se,
+                      slab = prim_in$study, measure = "SMD",
                       prior_effect = prior(distribution = "normal",
                                            parameters   = list(mean = 0, sd = 1),
-                                           truncation   = list(0, Inf)),
-                      seed = 4821, sample = 10000, burnin = 4000, silent = TRUE)
+                                           truncation   = list(-Inf, Inf)),
+                      seed = 4821, adapt = 2000, burnin = 6000,
+                      sample = 20000, chains = 4, parallel = FALSE, silent = TRUE)
   )
 
   # ── Multilevel RoBMA (data_time: all timepoints, same 12 primary studies) ─
-  # RoBMA 4.0.0 cluster argument — Bartoš, Maier & Wagenmakers (2026)
+  # RoBMA cluster argument — Bartoš, Maier & Wagenmakers (2026)
   ml_input_fresh <- data_time |>
     select(study, .g, .g_se) |>
     filter(!is.na(.g), !is.na(.g_se)) |>
@@ -690,9 +684,11 @@ if (run_fresh) {
     cluster  = ml_input_fresh$study,
     measure  = "SMD",
     seed     = 4821,
-    sample   = 10000,
-    burnin   = 4000,
-    parallel = TRUE,
+    adapt    = 3000,
+    burnin   = 8000,
+    sample   = 30000,
+    chains   = 4,
+    parallel = FALSE,
     silent   = TRUE
   )
 
@@ -727,16 +723,23 @@ p_mu_med    <- round(.pe[1, "0.5"], 2)
 p_mu_lo     <- round(.pe[1, "0.025"], 2)
 p_mu_hi     <- round(.pe[1, "0.975"], 2)
 
-# Omega (weight function) CrI lower-bound range across p-value intervals —
-# for the "Weight function interpretation" prose below.
+# Omega (weight function) CrI lower-bound range and PET/PEESE posterior
+# summaries + model-family inclusion probabilities.
 .bias_est   <- summary(robma_primary)$estimates_bias
 omega_lo_min <- round(min(.bias_est[2:6, "0.025"]), 2)
 omega_lo_max <- round(max(.bias_est[2:6, "0.025"]), 2)
 omega_med_min <- round(min(.bias_est[2:6, "0.5"]), 2)
 omega_med_max <- round(max(.bias_est[2:6, "0.5"]), 2)
 omega_all_at_ceiling <- all(.bias_est[2:6, "0.5"] == 1)
-pet_med   <- round(.bias_est["PET",   "0.5"], 2)
-peese_med <- round(.bias_est["PEESE", "0.5"], 2)
+pet_mean  <- round(.bias_est["PET",   "Mean"],  2)
+pet_med   <- round(.bias_est["PET",   "0.5"],   2)
+pet_hi    <- round(.bias_est["PET",   "0.975"], 2)
+peese_mean<- round(.bias_est["PEESE", "Mean"],  2)
+peese_med <- round(.bias_est["PEESE", "0.5"],   2)
+peese_hi  <- round(.bias_est["PEESE", "0.975"], 2)
+p_bias_w  <- extract_bias_weights(robma_primary)
+cat("\nPrimary bias-model posterior inclusion probabilities:\n")
+print(round(p_bias_w, 3))
 ```
 
 The primary RoBMA analysis yields three component Bayes Factors:
@@ -792,12 +795,8 @@ data are consistent with either no bias or moderate bias, and the model averagin
 diffuse ω posteriors indicate that the specific *form* of bias is uncertain; the
 model averages over all specified weight function shapes.
 
-**PET and PEESE posteriors:** PET median = `r pet_med`, PEESE median =
-`r peese_med`, both with wide credible intervals. This indicates that neither
-funnel-plot-based bias mechanism is individually supported — bias evidence in the
-primary model comes from the weight function models, not from PET-PEESE. This is
-an important nuance for the manuscript: BF_pb is not driven by a simple
-small-study effect.
+**PET and PEESE posteriors (directional priors on $[0, \infty)$):**
+PET posterior mean = `r pet_mean` [95% CrI: 0.00, `r pet_hi`] (median = `r pet_med`; posterior inclusion probability = `r round(p_bias_w["PET"], 2)`); PEESE posterior mean = `r peese_mean` [95% CrI: 0.00, `r peese_hi`] (median = `r peese_med`; posterior inclusion probability = `r round(p_bias_w["PEESE"], 2)`). Combined, PET-PEESE account for `r round(p_bias_w["pet_peese"] * 100, 1)`% of total posterior probability (versus `r round(p_bias_w["wf_total"] * 100, 1)`% across all six step-weight functions combined and `r round(p_bias_w["none"] * 100, 1)`% for no bias). Because PET and PEESE are mutually exclusive components that each carry < 50% individual weight, their marginal medians equal 0 despite positive posterior means and substantial combined model-averaged support — indicating that the primary bias signal reflects **small-study / precision-effect asymmetry** (PET-PEESE) rather than step-function p-value thresholding.
 
 ### Comparison with Egger's test
 
@@ -841,9 +840,9 @@ extract_prior <- function(fit, label) {
 }
 
 prior_table <- bind_rows(
-  extract_prior(robma_primary,          "Cauchy(0, 0.707) — default PSMA"),
-  extract_prior(robma_priors$cauchy_05, "Cauchy(0, 0.5)   — conservative"),
-  extract_prior(robma_priors$cauchy_10, "Cauchy(0, 1.0)   — diffuse"),
+  extract_prior(robma_primary,          "Normal(0, 0.707) — default RoBMA"),
+  extract_prior(robma_priors$cauchy_05, "Cauchy(0, 0.5)   — conservative (two-sided)"),
+  extract_prior(robma_priors$cauchy_10, "Cauchy(0, 1.0)   — diffuse (two-sided)"),
   extract_prior(robma_priors$normal_01, "Normal(0, 1)     — matches bayesmeta (Singleton et al.)")
 )
 
@@ -852,14 +851,11 @@ prior_table
 
 BF_pb ranges `r round(min(prior_table$BF_pb), 2)`–`r round(max(prior_table$BF_pb), 2)` and μ median ranges `r round(min(prior_table$mu_median), 2)`–`r round(max(prior_table$mu_median), 2)` across all four priors. Conclusions are robust to prior specification.
 
-**Heterogeneity prior:** The default InvGamma(1, 0.15) prior for τ places most
+**Heterogeneity prior:** The default half-Normal(0, 0.354) prior for τ places most
 mass below τ = 1, which is reasonable for standardised effect size differences.
-An alternative InvGamma(1, 0.25) (more diffuse) was considered but not separately
-run; given that BF_het = `r p_bf_het` (`r bf_label(p_bf_het)` evidence for
-heterogeneity) and τ posteriors are dominated by the data at
-k = `r n_distinct(data_expanded$study)`, heterogeneity prior sensitivity is
-expected to be lower than effect prior sensitivity and is not a primary
-concern here.
+Given that BF_het = `r p_bf_het` (`r bf_label(p_bf_het)` evidence for
+heterogeneity) at k = `r n_distinct(data_main$study)`, heterogeneity prior
+sensitivity is secondary to effect prior sensitivity here.
 
 ---
 
@@ -916,7 +912,7 @@ cat(sprintf("  %s: BF_pb = %.2f (%s)\n",
     subgroup_table$Analysis[grepl("Parallel", subgroup_table$Analysis)],
     bf_parallel_val, bf_label(bf_parallel_val)))
 cat(sprintf("  Primary model (k=%d): BF_pb = %.2f (%s)\n",
-    n_distinct(data_expanded$study), p_bf_pb, bf_label(p_bf_pb)))
+    n_distinct(data_main$study), p_bf_pb, bf_label(p_bf_pb)))
 
 # The "drops when open-label/parallel-only excluded" claim is only asserted if
 # the numbers actually show it — computed, not stated on faith.
@@ -1047,7 +1043,7 @@ remiss_tau_med <- round(.remiss_s$estimates[2, "0.5"], 3)
 ```
 
 Attenuation and BF_pb for both dichotomous outcomes relative to Singleton et
-al.'s published fixed-effects risk ratios (response: RR = `r pub_response["g"]`
+al.'s published random-effects risk ratios (Paule–Mandel; response: RR = `r pub_response["g"]`
 [`r pub_response["lo"]`, `r pub_response["hi"]`], k=`r .k_resp`; remission: RR =
 `r pub_remission["g"]` [`r pub_remission["lo"]`, `r pub_remission["hi"]`], k=`r .k_remiss`)
 are reported in the table above — see `dich_table$Attenuation` and
@@ -1334,8 +1330,8 @@ ed1 <- ggplot(prior_plot_df) +
   scale_y_continuous(breaks = prior_plot_df$row, labels = prior_plot_df$Prior) +
   scale_x_continuous(limits = c(ed1_x_lo, ed1_x_hi), breaks = scales::breaks_pretty(n = 5)) +
   labs(x = "RoBMA μ median [95% CrI]", y = NULL,
-       title = "Extended Data Fig. 1 — Prior sensitivity analysis",
-       subtitle = sprintf("Dotted vertical = default PSMA estimate (μ = %.2f)", p_mu_med)) +
+       title = "Supplementary Fig. 1 \u2014 Prior sensitivity analysis",
+       subtitle = sprintf("Dotted vertical = default RoBMA estimate (μ = %.2f)", p_mu_med)) +
   theme_classic(base_size = 11) +
   theme(plot.title    = element_text(face = "bold", size = 11),
         plot.subtitle = element_text(size = 8.5, colour = "grey40"),
@@ -1383,7 +1379,7 @@ ed2 <- ggplot(dich_plot_df2) +
                      name = "Risk Ratio") +
   labs(
     y        = NULL,
-    title    = "Extended Data Fig. 2 \u2014 Dichotomous outcomes",
+    title    = "Supplementary Fig. 2 \u2014 Dichotomous outcomes",
     subtitle = "Navy \u25cf = published [95% CI];  Orange \u25a0 = RoBMA bias-corrected [95% CrI]",
     # Avoid \u26a0 — may not have JPEG font glyphs; ggplot2 renders it as △
     caption  = "Triangle = k < 8; BF_pb has limited power and should be interpreted cautiously."
@@ -1403,6 +1399,16 @@ ggsave("fig_ED2_dichotomous.jpg", ed2, width = 9, height = 3.8, dpi = 300)
 
 ```{r ed-fig3}
 diag_table |> print(n = Inf)
+
+# Visual MCMC traceplot inspection for key models (saved for visual verification)
+png("tmp_traceplots_key_models.png", width = 12, height = 8, units = "in", res = 200)
+par(mfrow = c(2, 2))
+plot_diagnostic_trace(robma_primary, parameter = "mu", main = "Primary (k=12): mu trace")
+plot_diagnostic_trace(robma_subgroups$excol, parameter = "mu", main = "Excl. open-label (k=9): mu trace")
+plot_diagnostic_trace(robma_sensitivity$outliers, parameter = "mu", main = "Excl. Davis 2021 (k=11): mu trace")
+plot_diagnostic_trace(robma_multilevel, parameter = "mu", main = "Multilevel (k=37): mu trace")
+invisible(dev.off())
+cat("Traceplots saved to tmp_traceplots_key_models.png\n")
 ```
 
 ---
@@ -1414,7 +1420,7 @@ and are not replicated here. Each is addressed in the manuscript's Methods or Di
 
 | Analysis in Singleton et al. | RoBMA status | Reason |
 |---|---|---|
-| Three-level CHE model (k = `r nrow(data_time)`) | **Replicated and extended** — see Multilevel RoBMA section below | RoBMA 4.0 `cluster` argument implements compound-symmetric structure (Bartoš, Maier & Wagenmakers, 2026); adds publication bias correction |
+| Three-level CHE model (k = `r nrow(data_time)`) | **Replicated and extended** — see Multilevel RoBMA section below | RoBMA `cluster` argument implements compound-symmetric structure (Bartoš, Maier & Wagenmakers, 2026); adds publication bias correction |
 | Rho sensitivity sweep | Not replicated | Specific to CHE; not applicable to RoBMA |
 | Meta-regression on time_days | Not replicated | Out of scope; β = `r che_timereg_beta`/day (p = `r che_timereg_p`) live-recomputed above |
 | Design moderation test | Partial | Parallel/crossover RoBMA runs serve as substitute |
@@ -1425,7 +1431,7 @@ and are not replicated here. Each is addressed in the manuscript's Methods or Di
 
 ## Multilevel RoBMA (Extending the CHE Model)
 
-RoBMA 4.0.0 supports multilevel (clustered) meta-analysis via the `cluster`
+RoBMA (v5.0.0) supports multilevel (clustered) meta-analysis via the `cluster`
 argument, implementing the same compound-symmetric structure as the three-level
 CHE model in Singleton et al. (Bartoš, Maier & Wagenmakers, 2026, *Behavior
 Research Methods*), fit on the same `r n_distinct(data_time$study)`-study
@@ -1480,14 +1486,40 @@ summary_heterogeneity(robma_multilevel)
 ```{r multilevel-comparison}
 s_ml <- summary(robma_multilevel)
 
-# Extracted once here; referenced by inline `r` in "Key findings" below and
-# by Panel C's ml_row in the Figures section (this chunk runs first).
+# Extracted once here; referenced by inline `r` in "Key findings" below
+# (Panel C in figure-1 computes its own local copy so chunks stay order-independent).
 ml_mu_med   <- round(s_ml$estimates["mu", "0.5"], 2)
 ml_mu_lo    <- round(s_ml$estimates["mu", "0.025"], 2)
 ml_mu_hi    <- round(s_ml$estimates["mu", "0.975"], 2)
 ml_bf_effect<- round(s_ml$inclusion_components$inclusion_BF[1], 2)
 ml_bf_het   <- round(s_ml$inclusion_components$inclusion_BF[2], 2)
 ml_bf_pb    <- round(s_ml$inclusion_components$inclusion_BF[3], 2)
+ml_bias_w   <- extract_bias_weights(robma_multilevel)
+
+# Cluster size vs. mean cluster effect size correlation (Bartoš et al., 2026)
+ml_cluster_summary <- ml_input |>
+  group_by(study) |>
+  summarise(
+    k_cluster = n(),
+    mean_g    = mean(g_pos),
+    mean_se   = mean(g_se),
+    .groups   = "drop"
+  )
+ml_cor_pearson  <- cor.test(ml_cluster_summary$k_cluster, ml_cluster_summary$mean_g)
+ml_cor_spearman <- suppressWarnings(
+  cor.test(ml_cluster_summary$k_cluster, ml_cluster_summary$mean_g, method = "spearman")
+)
+cat("Cluster size vs. mean cluster effect size (Bartoš et al., 2026 check):\n")
+print(ml_cluster_summary |> arrange(desc(k_cluster)))
+cat(sprintf("  Pearson r = %.2f (t(%d) = %.2f, p = %.3f, 95%% CI [%.2f, %.2f])\n",
+            ml_cor_pearson$estimate, ml_cor_pearson$parameter,
+            ml_cor_pearson$statistic, ml_cor_pearson$p.value,
+            ml_cor_pearson$conf.int[1], ml_cor_pearson$conf.int[2]))
+cat(sprintf("  Spearman rho = %.2f (p = %.3f)\n",
+            ml_cor_spearman$estimate, ml_cor_spearman$p.value))
+cat("Multilevel bias-model posterior inclusion probabilities:\n")
+print(round(ml_bias_w, 3))
+cat("\n")
 
 che_tau2 <- sum(.che_fit$sigma2)
 che_n    <- sum(data_main$n_arm1 + data_main$n_arm2, na.rm = TRUE)
@@ -1516,18 +1548,17 @@ cat(sprintf("  BF_pb     = %.2f  (posterior prob = %.2f)\n",
 cat(sprintf("  ESS_mu    = %d  R-hat = %.3f\n",
             round(s_ml$estimates["mu","ESS"]),
             s_ml$estimates["mu","R_hat"]))
-cat(sprintf("\n%s ESS_mu = %d (target: 400). Estimates for mu are\n",
+cat(sprintf("\n%s ESS_mu = %d (target: >= 400); R-hat = %.3f.\n",
     if (s_ml$estimates["mu","ESS"] < 400) "⚠" else "✓",
-    round(s_ml$estimates["mu","ESS"])))
-cat("  less stable than the primary model; interpret with caution.\n")
+    round(s_ml$estimates["mu","ESS"]),
+    s_ml$estimates["mu","R_hat"]))
 .ml_tau_ess   <- round(s_ml$estimates["tau", "ESS"])
-.ml_bias_ess  <- summary(robma_multilevel)$estimates_bias[, "ESS"]
-.ml_omega_ess_range <- range(.ml_bias_ess[2:6], na.rm = TRUE)
-cat(sprintf("  Heterogeneity (tau) is well-sampled: ESS = %d. Weight-function\n", .ml_tau_ess))
-cat(sprintf("  (omega) components: ESS %d-%d. PET/PEESE ESS is lower (%d/%d) —\n",
-    round(.ml_omega_ess_range[1]), round(.ml_omega_ess_range[2]),
-    round(.ml_bias_ess["PET"]), round(.ml_bias_ess["PEESE"])))
-cat("  interpret those two components with the same caution as mu.\n\n")
+.ml_bias_tab  <- summary(robma_multilevel)$estimates_bias
+.ml_omega_ess_range <- range(.ml_bias_tab[2:6, "ESS"], na.rm = TRUE)
+cat(sprintf("  Heterogeneity (tau) ESS = %d; weight-function (omega) ESS = %d-%d;\n",
+    .ml_tau_ess, round(.ml_omega_ess_range[1]), round(.ml_omega_ess_range[2])))
+cat(sprintf("  PET ESS = %d; PEESE ESS = %d.\n\n",
+    round(.ml_bias_tab["PET", "ESS"]), round(.ml_bias_tab["PEESE", "ESS"])))
 
 cat("Heterogeneity decomposition:\n")
 het    <- summary_heterogeneity(robma_multilevel)
