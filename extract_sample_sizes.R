@@ -7,7 +7,7 @@ library(metapsyTools)
 library(tidyverse)
 
 ## Pinned to the exact version cited in the published paper's own reference
-## list ("Version 25.1.2", doi:10.5281/zenodo.15714852; verified directly
+## list ("Version 25.1.2", doi:10.5281/zenodo.17657950; verified directly
 ## against natmh2026.pdf). getData() defaults to "latest", which is a living
 ## database that keeps growing as new trials are added — do not remove this
 ## version pin. (An earlier version of this script was pinned to 25.0.4,

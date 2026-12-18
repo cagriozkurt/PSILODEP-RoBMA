@@ -10,7 +10,7 @@ This repository contains the full reproducibility code for an independent Robust
 
 > Singleton SP, Sevchik BL, Lahey A, Cuijpers P, Harrer M, Jones MT, Nayak SM, Strain EC, Vandekar SN, Dworkin RH, Scott JC, & Satterthwaite TD. A living systematic review, meta-analysis and open-data resource of randomized controlled trials of psilocybin treatment for symptoms of depression. *Nature Mental Health* 4, 870–880 (2026). <https://doi.org/10.1038/s44220-026-00630-8>
 
-**Open dataset:** Singleton SP, Sevchik BL, Lahey A *et al.* `metapsy-project/data-depression-psiloctr`, Version 25.1.2 — pinned to the exact version cited in the published paper's own reference list. Zenodo (2025). <https://doi.org/10.5281/zenodo.15714852>
+**Open dataset:** Singleton SP, Sevchik BL, Lahey A *et al.* `metapsy-project/data-depression-psiloctr`, Version 25.1.2 — pinned to the exact version cited in the published paper's own reference list. Zenodo (2025). <https://doi.org/10.5281/zenodo.17657950>
 
 ------------------------------------------------------------------------
 

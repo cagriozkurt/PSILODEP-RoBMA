@@ -27,7 +27,7 @@ composition — do not re-introduce the preprint's numbers.
 
 **Dataset:** Openly available via `metapsyData::getData("depression-psiloctr", version = "25.1.2")`.
 Version pinned to match the exact version cited in the published paper's own
-reference list ("Version 25.1.2", doi:10.5281/zenodo.15714852). Verified
+reference list ("Version 25.1.2", doi:10.5281/zenodo.17657950). Verified
 directly against the paper (`natmh2026.pdf`): this version's raw pull
 reproduces their reported 15-study database (Table 1) and their 12-study
 primary model exactly (same study list, same Hedges' g = −0.90 [−1.26, −0.55],
