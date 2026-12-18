@@ -10,15 +10,15 @@ This repository contains the full reproducibility code for an independent Robust
 
 > Singleton SP, Sevchik BL, Lahey A, Cuijpers P, Harrer M, Jones MT, Nayak SM, Strain EC, Vandekar SN, Dworkin RH, Scott JC, & Satterthwaite TD. A living systematic review, meta-analysis and open-data resource of randomized controlled trials of psilocybin treatment for symptoms of depression. *Nature Mental Health* 4, 870–880 (2026). <https://doi.org/10.1038/s44220-026-00630-8>
 
-**Open dataset:** Singleton SP, Sevchik BL, Lahey A *et al.* `metapsy-project/data-depression-psiloctr`, Version 25.1.2 — pinned to the exact version cited in the published paper's own reference list. Zenodo (2025). <https://doi.org/10.5281/zenodo.17657950>
+**Open dataset:** Singleton SP, Sevchik BL, Lahey A *et al.* `metapsy-project/data-depression-psiloctr`, Version 25.1.2 (pinned to the exact version cited in the published paper's own reference list). Zenodo (2025). <https://doi.org/10.5281/zenodo.17657950>
 
 ------------------------------------------------------------------------
 
 ## What we did
 
-Singleton et al. assessed publication bias using Egger's test on their primary (12-study) model (intercept = −1.58, t = −1.34, p = 0.21, non-significant) — a method with low power at this sample size that provides no bias-corrected effect estimate. We applied **Robust Bayesian Meta-Analysis** (RoBMA; Maier, Bartoš & Wagenmakers, 2022) to the same open dataset and the same primary model (all 12 studies).
+Singleton et al. assessed publication bias using Egger's test on their primary (12-study) model (intercept = −1.58, t = −1.34, p = 0.21, non-significant), a method with low power at this sample size that provides no bias-corrected effect estimate. We applied **Robust Bayesian Meta-Analysis** (RoBMA; Maier, Bartoš & Wagenmakers, 2023) to the same open dataset and the same primary model (all 12 studies).
 
-RoBMA (v5.0.0) fits a default ensemble of 36 models (`2 × 2 × 9`) simultaneously varying effect presence ($\mu \sim \text{Normal}(0, 0.707)$ for SMD; $\text{Normal}(0, 1)$ for log-RR), heterogeneity ($\tau \sim \text{Normal}^+(0, 0.354)$ for SMD; $\text{Normal}^+(0, 0.5)$ for log-RR), and publication bias (no bias vs. 6 Vevea–Hedges step-weight functions plus directional PET and PEESE), delivering Bayes Factors for each component and a model-averaged, bias-corrected posterior.
+RoBMA (v5.0.0) fits a default ensemble of 36 models (`2 × 2 × 9`) simultaneously varying effect presence (μ ~ Normal(0, 0.707) for SMD; Normal(0, 1) for log-RR), heterogeneity (τ ~ half-Normal(0, 0.354) for SMD; half-Normal(0, 0.5) for log-RR), and publication bias (no bias vs. 6 Vevea–Hedges step-weight functions plus directional PET and PEESE), delivering Bayes Factors for each component and a model-averaged, bias-corrected posterior.
 
 ------------------------------------------------------------------------
 
@@ -40,7 +40,7 @@ RoBMA (v5.0.0) fits a default ensemble of 36 models (`2 × 2 × 9`) simultaneous
 
 ```         
 sypres/
-├── psilodep-robma.Rmd             # Main analysis — set run_fresh = TRUE/FALSE here
+├── psilodep-robma.Rmd             # Main analysis (set run_fresh = TRUE/FALSE here)
 ├── extract_sample_sizes.R         # Pulls per-study arm N (Supplementary Table 1)
 ├── sample_sizes_primary.csv       # Output of extract_sample_sizes.R
 ├── psilodep-robma-results.RData   # Pre-computed RoBMA models
@@ -55,7 +55,7 @@ sypres/
 ### Quick start (pre-computed models, \~2 min to knit)
 
 1.  Clone the repository
-2.  Open `psilodep-robma.Rmd` — confirm `run_fresh <- FALSE` at the top
+2.  Open `psilodep-robma.Rmd` and confirm `run_fresh <- FALSE` at the top
 3.  Knit the document
 
 ### Full rerun from scratch (\~2 min on Apple Silicon with RoBMA 5.0 / JAGS 5)
@@ -70,7 +70,7 @@ Set `run_fresh <- TRUE` in `psilodep-robma.Rmd`. This fits all 17 RoBMA models (
 |------------------------|------------------------|------------------------|
 | R | 4.6.1 |  |
 | JAGS | 5.0.2 | Required by RoBMA 5.0.0 (`rjags >= 5-5`). Install from <https://mcmc-jags.sourceforge.io/> or Homebrew |
-| RoBMA | 5.0.0 | On Apple Silicon (M-series), install from source — see below |
+| RoBMA | 5.0.0 | On Apple Silicon (M-series), install from source (see below) |
 | BayesTools | 0.5.0 | Required by RoBMA 5.0.0 |
 | metapsyData | 0.3.0 | Provides the open dataset |
 | metapsyTools | 1.0.14 | Data filtering and frequentist meta-analysis utilities |
@@ -101,7 +101,7 @@ install.packages(c("rjags", "BayesTools", "RoBMA"), type = "source")
 
 ## Seed & MCMC Convergence
 
-All 17 MCMC models use `seed = 4821`, `chains = 4`, `adapt = 2000`, `burnin = 6000`, `sample = 20000` (with `adapt = 3000`, `burnin = 8000`, `sample = 30000` for the multilevel extension). All 17 models achieved $\hat{R} \le 1.008$ and $\text{ESS}_\mu \ge 1{,}167$ (single-level primary $\text{ESS}_\mu = 23{,}284$, $\hat{R} = 1.000$), with visual traceplot inspection confirming balanced mixing across the product space. Results may differ slightly across platforms due to JAGS compiler differences; all substantive conclusions are robust.
+All 17 MCMC models use `seed = 4821`, `chains = 4`, `adapt = 2000`, `burnin = 6000`, `sample = 20000` (with `adapt = 3000`, `burnin = 8000`, `sample = 30000` for the multilevel extension). All 17 models achieved R-hat ≤ 1.008 and ESS(μ) ≥ 1,167 (single-level primary ESS(μ) = 23,284, R-hat = 1.000), with visual traceplot inspection confirming balanced mixing across the product space. Results may differ slightly across platforms due to JAGS compiler differences; all substantive conclusions are robust.
 
 ------------------------------------------------------------------------
 
@@ -123,6 +123,6 @@ For the multilevel extension:
 
 ## License
 
-MIT — see [LICENSE](LICENSE). The analysis code is freely reusable.
+MIT (see [LICENSE](LICENSE)). The analysis code is freely reusable.
 
 ------------------------------------------------------------------------
