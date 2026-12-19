@@ -72,7 +72,7 @@ RoBMA addresses both gaps by fitting a default ensemble of **36 models** (`2 × 
 
 1. **Effect** — H₀: μ = 0 vs H₁: two-sided Normal(0, 0.707) for SMD (Normal(0, 1) on the log-RR scale for dichotomous outcomes)
 2. **Heterogeneity** — fixed (τ = 0) vs random: half-Normal(0, 0.354) for SMD (half-Normal(0, 0.5) for log-RR)
-3. **Publication bias** — no bias (prior probability 0.50) vs eight bias models (combined prior probability 0.50): six Vevea–Hedges step-weight function models with cumulative Dirichlet priors (two-sided at 0.05 and 0.05/0.10; one-sided at 0.05, 0.025/0.05, 0.05/0.50, and 0.025/0.05/0.50; prior weight 1/24 each, summing to 0.25) plus directional PET (half-Cauchy(0, 1), weight 0.125) and PEESE (half-Cauchy(0, 5), weight 0.125)
+3. **Publication bias** — no bias (prior probability 0.50) vs eight bias models (combined prior probability 0.50): six Vevea–Hedges step-weight function models with cumulative Dirichlet priors (two-sided at 0.05 and 0.05/0.10; one-sided at 0.05, 0.025/0.05, 0.05/0.50, and 0.025/0.05/0.50; prior weight 1/24 each, summing to 0.25) plus directional PET (half-Cauchy(0, 1), weight 0.125) and PEESE (half-Cauchy(0, 5) for SMD; half-Cauchy(0, 3.54) for log-RR; weight 0.125)
 
 Model averaging over these 36 models delivers:
 
@@ -840,10 +840,10 @@ extract_prior <- function(fit, label) {
 }
 
 prior_table <- bind_rows(
-  extract_prior(robma_primary,          "Normal(0, 0.707) — default RoBMA"),
-  extract_prior(robma_priors$cauchy_05, "Cauchy(0, 0.5)   — conservative (two-sided)"),
-  extract_prior(robma_priors$cauchy_10, "Cauchy(0, 1.0)   — diffuse (two-sided)"),
-  extract_prior(robma_priors$normal_01, "Normal(0, 1)     — matches bayesmeta (Singleton et al.)")
+  extract_prior(robma_primary,          "Normal(0, 0.707) (default RoBMA)"),
+  extract_prior(robma_priors$cauchy_05, "Cauchy(0, 0.5) (conservative, two-sided)"),
+  extract_prior(robma_priors$cauchy_10, "Cauchy(0, 1.0) (diffuse, two-sided)"),
+  extract_prior(robma_priors$normal_01, "Normal(0, 1) (matches bayesmeta)")
 )
 
 prior_table
@@ -1283,9 +1283,9 @@ cap    <- magick::image_blank(w, 160, color = "white") |>
       sprintf("primary model: BF_effect = %.2f, BF_pb = %.2f.\n", p_bf_effect, p_bf_pb),
       "b: omega posterior median [95% CrI] per p-value interval; dashed = omega = 1 (no selection).\n",
       "c: BF_pb per row. Triangle = k < 8; interpret BF_pb cautiously. ",
-      sprintf("Dagger (dagger) = multilevel RoBMA (k = %d effect sizes, %d study clusters); ",
+      sprintf("Bottom row (k = %d effect sizes, %d study clusters) = multilevel RoBMA; ",
               nrow(data_time), n_distinct(data_time$study)),
-      "published = CHE model estimate (Singleton et al.); within-study selection caveat applies."
+      "published = CHE model estimate (Singleton et al., 2026); within-study selection caveat applies."
     ),
     size = 24, color = "grey45", gravity = "NorthWest", location = "+20+12")
 fig1_composed <- magick::image_append(
@@ -1330,7 +1330,7 @@ ed1 <- ggplot(prior_plot_df) +
   scale_y_continuous(breaks = prior_plot_df$row, labels = prior_plot_df$Prior) +
   scale_x_continuous(limits = c(ed1_x_lo, ed1_x_hi), breaks = scales::breaks_pretty(n = 5)) +
   labs(x = "RoBMA μ median [95% CrI]", y = NULL,
-       title = "Supplementary Fig. 1 \u2014 Prior sensitivity analysis",
+       title = "Supplementary Fig. 1: Prior sensitivity analysis",
        subtitle = sprintf("Dotted vertical = default RoBMA estimate (μ = %.2f)", p_mu_med)) +
   theme_classic(base_size = 11) +
   theme(plot.title    = element_text(face = "bold", size = 11),
@@ -1379,10 +1379,10 @@ ed2 <- ggplot(dich_plot_df2) +
                      name = "Risk Ratio") +
   labs(
     y        = NULL,
-    title    = "Supplementary Fig. 2 \u2014 Dichotomous outcomes",
+    title    = "Supplementary Fig. 2: Dichotomous outcomes",
     subtitle = "Navy \u25cf = published [95% CI];  Orange \u25a0 = RoBMA bias-corrected [95% CrI]",
     # Avoid \u26a0 — may not have JPEG font glyphs; ggplot2 renders it as △
-    caption  = "Triangle = k < 8; BF_pb has limited power and should be interpreted cautiously."
+    caption  = "Triangle = k < 8; BF_pb is prior-dependent at small k and should be interpreted cautiously."
   ) +
   theme_classic(base_size = 11) +
   theme(
@@ -1509,14 +1509,23 @@ ml_cor_pearson  <- cor.test(ml_cluster_summary$k_cluster, ml_cluster_summary$mea
 ml_cor_spearman <- suppressWarnings(
   cor.test(ml_cluster_summary$k_cluster, ml_cluster_summary$mean_g, method = "spearman")
 )
+ml_cor_se <- cor.test(ml_cluster_summary$k_cluster, ml_cluster_summary$mean_se)
+ml_naive_re37 <- metafor::rma(yi = ml_input$g_pos, sei = ml_input$g_se, method = "REML", test = "knha")
+ml_cluster_re12 <- metafor::rma(yi = ml_cluster_summary$mean_g, sei = ml_cluster_summary$mean_se, method = "REML", test = "knha")
 cat("Cluster size vs. mean cluster effect size (Bartoš et al., 2026 check):\n")
 print(ml_cluster_summary |> arrange(desc(k_cluster)))
-cat(sprintf("  Pearson r = %.2f (t(%d) = %.2f, p = %.3f, 95%% CI [%.2f, %.2f])\n",
+cat(sprintf("  Pearson r(k, mean_g)  = %.2f (t(%d) = %.2f, p = %.3f, 95%% CI [%.2f, %.2f])\n",
             ml_cor_pearson$estimate, ml_cor_pearson$parameter,
             ml_cor_pearson$statistic, ml_cor_pearson$p.value,
             ml_cor_pearson$conf.int[1], ml_cor_pearson$conf.int[2]))
-cat(sprintf("  Spearman rho = %.2f (p = %.3f)\n",
+cat(sprintf("  Spearman rho(k, mean_g) = %.2f (p = %.3f)\n",
             ml_cor_spearman$estimate, ml_cor_spearman$p.value))
+cat(sprintf("  Pearson r(k, mean_SE) = %.2f (t(%d) = %.2f, p = %.3f)\n",
+            ml_cor_se$estimate, ml_cor_se$parameter, ml_cor_se$statistic, ml_cor_se$p.value))
+cat(sprintf("  Naive single-level RE on k=37 (ignoring clusters): g = %.2f [%.2f, %.2f]\n",
+            as.numeric(ml_naive_re37$b), ml_naive_re37$ci.lb, ml_naive_re37$ci.ub))
+cat(sprintf("  Single-level RE on 12 cluster means:               g = %.2f [%.2f, %.2f]\n",
+            as.numeric(ml_cluster_re12$b), ml_cluster_re12$ci.lb, ml_cluster_re12$ci.ub))
 cat("Multilevel bias-model posterior inclusion probabilities:\n")
 print(round(ml_bias_w, 3))
 cat("\n")
