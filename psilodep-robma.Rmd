@@ -1421,14 +1421,91 @@ file.remove(c(tmp_ed2, tmp_ed2_cap))
 ```{r ed-fig3}
 diag_table |> print(n = Inf)
 
-# Visual MCMC traceplot inspection for key models (saved for visual verification)
-png("tmp_traceplots_key_models.png", width = 12, height = 8, units = "in", res = 200)
-par(mfrow = c(2, 2))
-plot_diagnostic_trace(robma_primary, parameter = "mu", main = "Primary (k=12): mu trace")
-plot_diagnostic_trace(robma_subgroups$excol, parameter = "mu", main = "Excl. open-label (k=9): mu trace")
-plot_diagnostic_trace(robma_sensitivity$outliers, parameter = "mu", main = "Excl. Davis 2021 (k=11): mu trace")
-plot_diagnostic_trace(robma_multilevel, parameter = "mu", main = "Multilevel (k=37): mu trace")
-invisible(dev.off())
+# Visual MCMC convergence diagnostics for the 4 key models (4 x 2 grid:
+# left = semi-transparent thinned traceplots; right = overlaid per-chain
+# non-zero posterior densities + per-chain point-mass P(mu = 0) summary)
+key_diag_models <- list(
+  list(label = "a) Primary (k = 12)",           obj = robma_primary,               diag_key = "primary"),
+  list(label = "b) Excl. open-label (k = 9)",   obj = robma_subgroups$excol,       diag_key = "excol"),
+  list(label = "c) Excl. Davis 2021 (k = 11)",  obj = robma_sensitivity$outliers,  diag_key = "outliers"),
+  list(label = "d) Multilevel (k = 37)",        obj = robma_multilevel,            diag_key = "multilevel")
+)
+chain_cols <- c("1" = "#0072B2", "2" = "#D55E00", "3" = "#009E73", "4" = "#E69F00")
+thin_step  <- 10L
+
+diag_panels <- list()
+for (idx in seq_along(key_diag_models)) {
+  km   <- key_diag_models[[idx]]
+  mcmc <- km$obj$fit$mcmc
+  n_it <- nrow(mcmc[[1]])
+  drow <- diag_table[diag_table$Model == km$diag_key, ]
+  rhat_v <- drow$Rhat_mu[1]
+  ess_v  <- round(drow$ESS_mu[1])
+
+  p0_vec <- sapply(mcmc, function(ch) mean(ch[, "mu"] == 0))
+  p0_str <- paste(sprintf("%.2f", p0_vec), collapse = ", ")
+
+  # Thinned trace data (every 10th post-burn-in draw for legibility)
+  keep_idx <- seq(1L, n_it, by = thin_step)
+  trace_df <- bind_rows(lapply(seq_along(mcmc), function(ci) {
+    tibble(iter = keep_idx, mu = as.numeric(mcmc[[ci]][keep_idx, "mu"]), chain = factor(ci))
+  }))
+
+  # Non-zero continuous slab draws across all iterations per chain
+  dens_df <- bind_rows(lapply(seq_along(mcmc), function(ci) {
+    vals <- as.numeric(mcmc[[ci]][, "mu"])
+    tibble(mu = vals[vals != 0], chain = factor(ci))
+  }))
+
+  is_bottom <- (idx == length(key_diag_models))
+
+  p_trace <- ggplot(trace_df, aes(x = iter, y = mu, colour = chain)) +
+    geom_hline(yintercept = 0, linetype = "dashed", colour = "grey65", linewidth = 0.35) +
+    geom_line(alpha = 0.45, linewidth = 0.25) +
+    scale_colour_manual(values = chain_cols, name = "MCMC chain") +
+    scale_x_continuous(labels = scales::label_comma()) +
+    labs(
+      title    = km$label,
+      subtitle = bquote(widehat(R) * " = " * .(sprintf("%.3f", rhat_v)) * "; " * ESS[mu] * " = " * .(format(ess_v, big.mark = ","))),
+      x        = if (is_bottom) "Post-burn-in iteration (every 10th draw plotted)" else NULL,
+      y        = expression(mu)
+    ) +
+    theme_classic(base_size = 10) +
+    theme(
+      plot.title    = element_text(face = "bold", size = 10),
+      plot.subtitle = element_text(size = 8.5, colour = "grey35"),
+      axis.title.x  = element_text(size = 8.5)
+    )
+
+  p_dens <- ggplot(dens_df, aes(x = mu, colour = chain)) +
+    geom_vline(xintercept = 0, linetype = "dashed", colour = "grey65", linewidth = 0.35) +
+    geom_density(linewidth = 0.65, alpha = 0.85, adjust = 1.1, show.legend = FALSE) +
+    scale_colour_manual(values = chain_cols, name = "MCMC chain") +
+    labs(
+      title    = "Overlaid chain densities (non-zero slab)",
+      subtitle = paste0("P(\u03bc = 0) per chain: ", p0_str),
+      x        = if (is_bottom) expression("Effect size (" * mu * " | " * mu != 0 * ")") else NULL,
+      y        = "Density"
+    ) +
+    theme_classic(base_size = 10) +
+    theme(
+      plot.title    = element_text(face = "bold", size = 9.5, colour = "grey25"),
+      plot.subtitle = element_text(size = 8.5, colour = "grey35"),
+      axis.title.x  = element_text(size = 8.5)
+    )
+
+  diag_panels[[2 * idx - 1]] <- p_trace
+  diag_panels[[2 * idx]]     <- p_dens
+}
+
+fig_ed3 <- patchwork::wrap_plots(diag_panels, ncol = 2, widths = c(1.45, 1)) +
+  patchwork::plot_layout(guides = "collect") &
+  theme(legend.position = "bottom",
+        legend.title    = element_text(size = 9, face = "bold"),
+        legend.text     = element_text(size = 9)) &
+  guides(colour = guide_legend(override.aes = list(alpha = 1, linewidth = 1.2)))
+
+ggsave("tmp_traceplots_key_models.png", fig_ed3, width = 10, height = 10.5, dpi = 300, bg = "white")
 cat("Traceplots saved to tmp_traceplots_key_models.png\n")
 ```
 
