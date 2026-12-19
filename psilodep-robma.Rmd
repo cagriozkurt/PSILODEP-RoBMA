@@ -1273,26 +1273,29 @@ top    <- magick::image_append(
     magick::image_resize(img_B, paste0("x", h_max))))
 bottom <- magick::image_read("tmp_pC.png")
 w      <- magick::image_info(bottom)$width
-cap    <- magick::image_blank(w, 160, color = "white") |>
-  magick::image_annotate(
-    # Plain ASCII only — Unicode subscripts and special symbols do not render
-    # reliably in magick's system font pipeline.
-    # Two-line caption with \n to prevent right-edge clipping.
-    paste0(
-      sprintf("a: posterior of mu (black) vs prior (grey); dashed = published g = %.2f (Singleton et al. 2026, primary model); ", pub_primary["g"]),
-      sprintf("primary model: BF_effect = %.2f, BF_pb = %.2f.\n", p_bf_effect, p_bf_pb),
-      "b: omega posterior median [95% CrI] per p-value interval; dashed = omega = 1 (no selection).\n",
-      "c: BF_pb per row. Triangle = k < 8; interpret BF_pb cautiously. ",
-      sprintf("Bottom row (k = %d effect sizes, %d study clusters) = multilevel RoBMA; ",
-              nrow(data_time), n_distinct(data_time$study)),
-      "published = CHE model estimate (Singleton et al., 2026); within-study selection caveat applies."
-    ),
-    size = 24, color = "grey45", gravity = "NorthWest", location = "+20+12")
+# Render footer via R plotmath (true subscripts and Greek symbols at 300 DPI)
+tmp_cap <- tempfile(fileext = ".png")
+png(tmp_cap, width = w, height = 175, res = 300, bg = "white")
+par(mar = c(0, 0, 0, 0))
+plot.new()
+plot.window(xlim = c(0, 1), ylim = c(0, 1))
+text(0.008, 0.80, adj = c(0, 0.5), cex = 0.62, col = "grey40",
+     labels = bquote("a: posterior of " * mu * " (black) vs. prior (grey); dashed = published " * italic(g) * " = " * .(sprintf("%.2f", pub_primary["g"])) *
+                     " (Singleton et al., 2026, primary model); primary model: " * BF[effect] * " = " * .(sprintf("%.2f", p_bf_effect)) *
+                     ", " * BF[pb] * " = " * .(sprintf("%.2f", p_bf_pb)) * "."))
+text(0.008, 0.50, adj = c(0, 0.5), cex = 0.62, col = "grey40",
+     labels = expression("b: " * omega * " posterior median [95% CrI] per p-value interval; dashed = " * omega * " = 1 (no selection)."))
+text(0.008, 0.20, adj = c(0, 0.5), cex = 0.62, col = "grey40",
+     labels = bquote("c: " * BF[pb] * " per row. Triangle = " * italic(k) * " < 8; interpret " * BF[pb] * " cautiously. Bottom row (" *
+                     italic(k) * " = " * .(nrow(data_time)) * " effect sizes, " * .(n_distinct(data_time$study)) *
+                     " study clusters) = multilevel RoBMA; published = CHE model (Singleton et al., 2026); within-study caveat applies."))
+invisible(dev.off())
+cap <- magick::image_read(tmp_cap)
 fig1_composed <- magick::image_append(
   c(magick::image_scale(top, paste0(w, "x")), bottom, cap), stack = TRUE)
 magick::image_write(fig1_composed, "fig1_robma_main.jpg",
-                    format = "jpeg", quality = 95)
-file.remove(c("tmp_pA.png", "tmp_pB.png", "tmp_pC.png"))
+                    format = "jpeg", quality = 95, density = "300x300")
+file.remove(c("tmp_pA.png", "tmp_pB.png", "tmp_pC.png", tmp_cap))
 cat("Figure 1 saved:", magick::image_info(fig1_composed)$width, "x",
     magick::image_info(fig1_composed)$height, "px\n")
 ```
@@ -1382,7 +1385,7 @@ ed2 <- ggplot(dich_plot_df2) +
     title    = "Supplementary Fig. 2: Dichotomous outcomes",
     subtitle = "Navy \u25cf = published [95% CI];  Orange \u25a0 = RoBMA bias-corrected [95% CrI]",
     # Avoid \u26a0 — may not have JPEG font glyphs; ggplot2 renders it as △
-    caption  = "Triangle = k < 8; BF_pb is prior-dependent at small k and should be interpreted cautiously."
+    caption  = expression("Triangle = " * italic(k) * " < 8; " * BF[pb] * " is prior-dependent at small " * italic(k) * " and should be interpreted cautiously.")
   ) +
   theme_classic(base_size = 11) +
   theme(
